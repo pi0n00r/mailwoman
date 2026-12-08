@@ -14,7 +14,7 @@
 // build-shells as a fast local check; e8 runs it as the authoritative CI gate.
 
 import { statSync, existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
@@ -22,14 +22,17 @@ const MB = 1024 * 1024;
 const THIN_BUDGET = 27 * MB;
 const SELF_CONTAINED_BUDGET = 204 * MB;
 
+// Cargo's target dir: CARGO_TARGET_DIR when set (a relative one is taken from the
+// repo root, where the build scripts run cargo), else <repo>/target.
+const targetDir = process.env.CARGO_TARGET_DIR ? resolve(root, process.env.CARGO_TARGET_DIR) : join(root, 'target');
 const exeCandidates = [
-  join(root, 'target', 'release', 'mailwoman-desktop.exe'),
-  join(root, 'target', 'release', 'mailwoman-desktop'),
+  join(targetDir, 'release', 'mailwoman-desktop.exe'),
+  join(targetDir, 'release', 'mailwoman-desktop'),
 ];
 const exe = exeCandidates.find((p) => existsSync(p));
 if (!exe) {
   console.error(
-    `check-bundle-size: no desktop binary found in target/release — run \`tauri build\` first.`,
+    `check-bundle-size: no desktop binary found in ${join(targetDir, 'release')} — run \`tauri build\` first.`,
   );
   process.exit(1);
 }
