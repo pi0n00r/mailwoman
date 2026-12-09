@@ -346,7 +346,7 @@ impl Engine {
             };
             observed.insert(id.clone(), msg.clone());
             let seed = msg.message_id.clone().unwrap_or_else(|| id.clone());
-            match self.imap_ref_from(&msg, &mut names).await {
+            match self.upstream_ref_from(&msg, &mut names).await {
                 Ok(Some(mref)) => {
                     let uid = match &mref {
                         MessageRef::Imap { uid, .. } => *uid,
