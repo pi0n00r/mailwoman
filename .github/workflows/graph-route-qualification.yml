@@ -18,6 +18,8 @@ jobs:
       RUSTFLAGS: "-C debuginfo=0"
     steps:
       - uses: actions/checkout@v4
+      - name: Verify shipped plugin digest and fixture
+        run: python3 plugins/verify-artifacts.py
       - uses: dtolnay/rust-toolchain@1.98.1
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -25,8 +27,10 @@ jobs:
         run: cargo test -p bridge-graph --test mapping --locked
       - name: Plugin write route
         run: cargo test -p mw-engine --lib plugin_flags_move_and_destroy_reach_native_id --locked
-      - name: Build Graph WebAssembly component
-        run: sh plugins/bridge-graph/build.sh
+      - name: Rebuild and compare shipped Graph component
+        run: |
+          sh plugins/bridge-graph/build.sh
+          cmp target/wasm32-wasip2/release/bridge_graph.wasm plugins/dist/bridge-graph.wasm
       - name: Save exact Graph component for source custody
         uses: actions/upload-artifact@v4
         with:
