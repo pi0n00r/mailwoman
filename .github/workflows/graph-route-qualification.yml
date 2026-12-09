@@ -11,7 +11,7 @@ permissions:
 jobs:
   focused:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       CARGO_BUILD_JOBS: "2"
       CARGO_INCREMENTAL: "0"
@@ -25,3 +25,7 @@ jobs:
         run: cargo test -p bridge-graph --test mapping --locked
       - name: Plugin write route
         run: cargo test -p mw-engine --lib plugin_flags_move_and_destroy_reach_native_id --locked
+      - name: Build Graph WebAssembly component
+        run: sh plugins/bridge-graph/build.sh
+      - name: Load Graph component through plugin sandbox
+        run: cargo test -p bridge-graph --test jail --locked
