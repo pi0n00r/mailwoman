@@ -3944,7 +3944,7 @@ impl Engine {
                 // `mailbox_id`/`uidvalidity`/`uid` that `imap_ref_for` would re-read
                 // — so resolve the ref from it and only pay for the mailbox name,
                 // memoized across the batch.
-                if let Some(mref) = self.imap_ref_from(&msg, mailbox_names).await? {
+                if let Some(mref) = self.upstream_ref_from(&msg, mailbox_names).await? {
                     // POP3 keeps flags engine-local, so an Unsupported here is fine.
                     tolerant(rt.backend.store_flags(&[mref], &add, &remove).await)?;
                 }
@@ -4029,18 +4029,24 @@ impl Engine {
             .ok_or(EngineError::Store(mw_store::StoreError::NotFound))
     }
 
-    /// The IMAP [`MessageRef`] for a message row already in hand, or `None` for
-    /// a POP3/local message the backend cannot address.
+    /// The upstream [`MessageRef`] for a row already in hand, or `None` for
+    /// an engine-local message the backend cannot address.
     ///
-    /// Same result as [`Engine::imap_ref_for`] without its `message_location`
-    /// read — the caller's [`mw_store::Message`] already carries those columns.
-    /// `names` memoizes the mailbox-name lookup, which for a batch confined to
-    /// one folder turns N reads into one.
-    async fn imap_ref_from(
+    /// IMAP uses server UIDs. Plugin backends use a durable opaque binding;
+    /// a local draft without one must never be addressed by a guessed UID.
+    /// `names` memoizes IMAP mailbox-name reads across a batch.
+    async fn upstream_ref_from(
         &self,
         msg: &mw_store::Message,
         names: &mut HashMap<String, String>,
     ) -> Result<Option<MessageRef>> {
+        if self.is_plugin_backed(&msg.account_id) {
+            return Ok(self
+                .store()
+                .opaque_id_for_message(&msg.account_id, &msg.stable_id)
+                .await?
+                .map(|raw| MessageRef::Plugin { raw }));
+        }
         // uidvalidity 0 marks an engine-local message (draft/sent) with no server
         // coordinates; there is nothing upstream to address.
         if msg.uidvalidity == 0 {
@@ -4144,25 +4150,28 @@ impl Engine {
     ) -> Result<u64> {
         let msg = coordinates.message;
 
-        // Upstream move; UIDPLUS gives the destination coordinates. Without
-        // them (an engine-local message, a server without UIDPLUS) the row stays
-        // engine-local: uidvalidity 0 at a free UID the store picks from this
-        // pseudo-UID (t134). A server UID is never guessed, so no later sync,
-        // flag change or expunge can address a different server message; the
-        // next sync of the destination adopts the moved message by Message-ID,
-        // date and size, as the outbox move does.
+        // UIDPLUS gives destination coordinates. A plugin-backed message
+        // instead uses its recorded native id; an unbound local draft has no
+        // upstream effect. Neither is addressed by a guessed server UID.
         let mut new_uid = pseudo_uid(msg.message_id.as_deref().unwrap_or(id));
         let mut new_uidvalidity = 0;
-        // Address the same source row that the local relocation will compare.
-        if msg.uidvalidity != 0 {
-            let mref = MessageRef::Imap {
+        // Keep the IMAP ref tied to the same source-name snapshot as the CAS.
+        // Plugin messages instead use the durable provider-native binding.
+        let upstream_ref = if self.is_plugin_backed(&msg.account_id) {
+            self.upstream_ref_from(&msg, &mut HashMap::new()).await?
+        } else if msg.uidvalidity != 0 {
+            Some(MessageRef::Imap {
                 mailbox: RawMailboxRef {
-                    name: coordinates.source_name,
+                    name: coordinates.source_name.clone(),
                     uidvalidity: msg.uidvalidity,
                 },
                 uidvalidity: msg.uidvalidity,
                 uid: msg.uid,
-            };
+            })
+        } else {
+            None
+        };
+        if let Some(mref) = upstream_ref {
             let to = RawMailboxRef {
                 name: coordinates.destination_name,
                 uidvalidity: coordinates.destination_uidvalidity,

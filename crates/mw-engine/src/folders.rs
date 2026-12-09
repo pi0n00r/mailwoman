@@ -1019,7 +1019,7 @@ impl Engine {
                     continue;
                 }
             };
-            match self.imap_ref_from(&msg, &mut names).await {
+            match self.upstream_ref_from(&msg, &mut names).await {
                 Ok(Some(mref)) => upstream.push((msg, mref)),
                 Ok(None) => local.push(msg),
                 Err(e) => {

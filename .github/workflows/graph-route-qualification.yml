@@ -1,0 +1,27 @@
+name: graph-route-qualification
+
+on:
+  push:
+    branches: [fix/graph-immutable-id]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+      RUSTFLAGS: "-C debuginfo=0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Graph mapping and immutable move result
+        run: cargo test -p bridge-graph --test mapping --locked
+      - name: Plugin write route
+        run: cargo test -p mw-engine --lib plugin_flags_move_and_destroy_reach_native_id --locked

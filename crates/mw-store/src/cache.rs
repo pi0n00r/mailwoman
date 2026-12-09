@@ -3983,6 +3983,29 @@ impl Store {
         )
     }
 
+    /// Resolve the provider-native identifier for a cached opaque message.
+    /// A message without such a binding is engine-local and must not be sent
+    /// to a plugin backend as a guessed numeric coordinate.
+    pub async fn opaque_id_for_message(
+        &self,
+        account_id: &str,
+        stable_id: &str,
+    ) -> Result<Option<String>, StoreError> {
+        let ids = q("SELECT p.uidl FROM pop3_uidl p
+             JOIN messages m ON m.account_id = p.account_id AND m.stable_id = p.stable_id
+             WHERE p.account_id = ?1 AND p.stable_id = ?2 AND m.uidvalidity = 0")
+        .bind(account_id)
+        .bind(stable_id)
+        .fetch_all_scalar_string(&self.backend)
+        .await?;
+        if ids.len() > 1 {
+            return Err(StoreError::Corrupt(
+                "ambiguous opaque provider identity".into(),
+            ));
+        }
+        Ok(ids.into_iter().next())
+    }
+
     // ---- sync state -----------------------------------------------------
 
     /// Persist a mailbox's opaque sync cursor JSON (the engine serializes

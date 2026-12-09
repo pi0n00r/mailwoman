@@ -8,7 +8,7 @@ use bridge_graph::calendar;
 use bridge_graph::caps;
 use bridge_graph::contacts;
 use bridge_graph::fixtures::FixtureTransport;
-use bridge_graph::graph::{BridgeError, GraphClient};
+use bridge_graph::graph::{BridgeError, GraphClient, HttpRequestSpec, HttpResponseData, Transport};
 use bridge_graph::mail;
 use bridge_graph::todo;
 use bridge_graph::types::{
@@ -125,6 +125,47 @@ fn store_flags_move_and_submit_reach_graph() {
 
     let sent = mail::submit(&c, &inbox_ref(), b"Subject: hi\r\n\r\nbody\r\n").unwrap();
     assert!(sent.raw.starts_with("sent:"));
+}
+
+struct ChangedMoveId;
+
+impl Transport for ChangedMoveId {
+    fn token(&self, _: &str) -> bridge_graph::graph::Result<String> {
+        Ok("fixture-token".into())
+    }
+
+    fn fetch(&self, req: HttpRequestSpec) -> bridge_graph::graph::Result<HttpResponseData> {
+        assert_eq!(req.method, "POST");
+        assert!(req.url.ends_with("/move"));
+        assert!(req
+            .headers
+            .iter()
+            .any(|(name, value)| { name == "Prefer" && value == r#"IdType="ImmutableId""# }));
+        Ok(HttpResponseData {
+            status: 201,
+            headers: Vec::new(),
+            body: br#"{"id":"changed-after-move"}"#.to_vec(),
+        })
+    }
+}
+
+#[test]
+fn graph_move_never_silently_accepts_a_changed_provider_id() {
+    let tr = ChangedMoveId;
+    let client = GraphClient::new(&tr, ACCOUNT);
+    let message = MessageRef {
+        raw: "original-id".into(),
+        mailbox: inbox_ref(),
+    };
+    let destination = MailboxRef {
+        name: "archive".into(),
+        uidvalidity: 1,
+    };
+    let result = mail::move_messages(&client, &[message], &destination);
+    assert!(
+        matches!(result, Err(BridgeError::Protocol(_))),
+        "{result:?}"
+    );
 }
 
 // ── contacts + GAL ────────────────────────────────────────────────────────────

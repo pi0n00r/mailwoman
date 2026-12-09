@@ -3061,6 +3061,10 @@ mod upload_blob_tests {
 mod plugin_tombstone_tests;
 
 #[cfg(test)]
+#[path = "plugin_write_route_tests.rs"]
+mod plugin_write_route_tests;
+
+#[cfg(test)]
 #[path = "catchup_broadcast_tests.rs"]
 mod catchup_broadcast_tests;
 

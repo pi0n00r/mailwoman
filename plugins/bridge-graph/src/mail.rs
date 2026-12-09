@@ -268,10 +268,15 @@ pub fn move_messages<T: Transport>(
 ) -> Result<()> {
     let body = serde_json::json!({ "destinationId": to.name });
     for r in refs {
-        client.post_ignore(
+        let moved: serde_json::Value = client.post_json(
             &format!("/me/messages/{}/move", crate::graph::encode_segment(&r.raw)),
             &body,
         )?;
+        if moved.get("id").and_then(serde_json::Value::as_str) != Some(r.raw.as_str()) {
+            return Err(BridgeError::Protocol(
+                "Graph MOVE did not retain the requested immutable message id".into(),
+            ));
+        }
     }
     Ok(())
 }

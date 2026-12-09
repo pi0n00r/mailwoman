@@ -244,7 +244,7 @@ impl<'a, T: Transport> GraphClient<'a, T> {
             .map_err(|e| BridgeError::Protocol(format!("decode POST {path}: {e}")))
     }
 
-    /// POST a JSON value; ignore the response body (fire-and-forget: move/send).
+    /// POST a JSON value; ignore the response body (for operations without result identity).
     pub fn post_ignore(&self, path: &str, body: &serde_json::Value) -> Result<()> {
         let raw = serde_json::to_vec(body)
             .map_err(|e| BridgeError::Protocol(format!("encode POST {path}: {e}")))?;
