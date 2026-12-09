@@ -27,5 +27,11 @@ jobs:
         run: cargo test -p mw-engine --lib plugin_flags_move_and_destroy_reach_native_id --locked
       - name: Build Graph WebAssembly component
         run: sh plugins/bridge-graph/build.sh
+      - name: Save exact Graph component for source custody
+        uses: actions/upload-artifact@v4
+        with:
+          name: bridge-graph-${{ github.sha }}
+          path: target/wasm32-wasip2/release/bridge_graph.wasm
+          if-no-files-found: error
       - name: Load Graph component through plugin sandbox
         run: cargo test -p bridge-graph --test jail --locked
