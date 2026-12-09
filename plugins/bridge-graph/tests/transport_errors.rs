@@ -257,6 +257,7 @@ fn every_request_carries_the_freshly_acquired_bearer() {
         Some("Bearer SCRIPTED.ACCESS.TOKEN")
     );
     assert_eq!(header(&reqs[0], "Accept"), Some("application/json"));
+    assert_eq!(header(&reqs[0], "Prefer"), Some(r#"IdType="ImmutableId""#));
     assert_eq!(reqs[0].method, "GET");
     assert!(
         reqs[0].body.is_none(),

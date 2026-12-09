@@ -114,6 +114,9 @@ impl<'a, T: Transport> GraphClient<'a, T> {
         let token = self.transport.token(self.account)?;
         let mut headers = vec![
             ("Authorization".to_string(), format!("Bearer {token}")),
+            // Graph's default message id changes on a folder move. Request the
+            // mailbox-scoped immutable id on every call, including delta pages.
+            ("Prefer".to_string(), r#"IdType="ImmutableId""#.to_string()),
             ("Accept".to_string(), "application/json".to_string()),
         ];
         if let Some(ct) = content_type {
